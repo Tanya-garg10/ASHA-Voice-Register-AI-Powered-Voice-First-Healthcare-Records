@@ -11,41 +11,115 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
-const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+// VITE_GEMINI_MODEL is honored so the same variable works in Vite-based
+// setups; GEMINI_MODEL is kept for server-only environments.
+const GEMINI_MODEL =
+  process.env.VITE_GEMINI_MODEL?.trim() ||
+  process.env.GEMINI_MODEL?.trim() ||
+  "gemini-4-hydrogen";
+const GEMINI_FALLBACK_MODEL =
+  process.env.VITE_GEMINI_FALLBACK_MODEL?.trim() ||
+  process.env.GEMINI_FALLBACK_MODEL?.trim() ||
+  "gemini-3.8-flash";
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
     return null;
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
-      },
-    },
-  });
+  return new GoogleGenAI({ apiKey });
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// Retries transient capacity errors (503/429) and falls back across Gemini
-// models when one is unavailable or retired.
+// Maps Gemini/API errors to actionable messages for the client.
+function describeGeminiError(err: unknown, model: string): { status: number; message: string } {
+  const raw = err instanceof Error ? err.message : String(err);
+  const code =
+    typeof (err as { status?: number })?.status === "number"
+      ? (err as { status: number }).status
+      : typeof (err as { code?: number })?.code === "number"
+        ? (err as { code: number }).code
+        : null;
+  const m = raw.toUpperCase();
+
+  if (code === 400 || /400|INVALID_ARGUMENT|BAD REQUEST/.test(m)) {
+    return {
+      status: 400,
+      message: `Gemini rejected the request for model "${model}" (invalid argument). The request format or model name may be unsupported.`,
+    };
+  }
+  if (code === 401 || /401|UNAUTHENTICATED|API_KEY_INVALID|INVALID_API_KEY/.test(m)) {
+    return {
+      status: 502,
+      message:
+        "Gemini authentication failed: GEMINI_API_KEY is missing, invalid, or expired. Check the key in AI Studio.",
+    };
+  }
+  if (code === 403 || /403|PERMISSION_DENIED|FORBIDDEN/.test(m)) {
+    return {
+      status: 502,
+      message: `Gemini denied access for model "${model}". The API key may lack permission for this model — check the key's tier/billing in AI Studio.`,
+    };
+  }
+  if (code === 404 || /404|NOT_FOUND|NO LONGER AVAILABLE/.test(m)) {
+    return {
+      status: 502,
+      message: `Model "${model}" is not available for this API key (retired or restricted).`,
+    };
+  }
+  if (code === 429 || /429|RESOURCE_EXHAUSTED|RATE LIMIT|QUOTA/.test(m)) {
+    return {
+      status: 503,
+      message: `Gemini rate limit or quota exceeded for model "${model}". Try again in a few minutes or check usage limits in AI Studio.`,
+    };
+  }
+  if (code === 500 || code === 502 || code === 503 || /50[023]|UNAVAILABLE|HIGH DEMAND|OVERLOADED|INTERNAL/.test(m)) {
+    return {
+      status: 503,
+      message: `Gemini service is temporarily unavailable (model "${model}"). This is usually a transient capacity spike — retry shortly.`,
+    };
+  }
+  return {
+    status: 502,
+    message: `Gemini extraction failed for model "${model}": ${raw.slice(0, 300)}`,
+  };
+}
+
+function isRetryableGeminiError(err: unknown): boolean {
+  const raw = (err instanceof Error ? err.message : String(err)).toUpperCase();
+  return /429|RESOURCE_EXHAUSTED|500|502|503|UNAVAILABLE|HIGH DEMAND|OVERLOADED|INTERNAL/.test(raw);
+}
+
+function isModelUnavailableError(err: unknown): boolean {
+  const raw = (err instanceof Error ? err.message : String(err)).toUpperCase();
+  const code = (err as { status?: number; code?: number })?.status ??
+    (err as { status?: number; code?: number })?.code;
+  return code === 404 || /404|NOT_FOUND|NO LONGER AVAILABLE/.test(raw);
+}
+
+// Tries the configured model, retries transient failures, then falls back
+// to GEMINI_FALLBACK_MODEL (default gemini-3.8-flash) when the primary is
+// unavailable or retired.
 async function generateWithFallback(ai: GoogleGenAI, params: any) {
-  const models = [...new Set([GEMINI_MODEL, "gemini-4-hydrogen", "gemini-3.8-flash"])];
+  const models = [...new Set([GEMINI_MODEL, GEMINI_FALLBACK_MODEL])];
   let lastError: unknown;
   for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        return await ai.models.generateContent({ ...params, model });
+        const response = await ai.models.generateContent({ ...params, model });
+        return { response, model };
       } catch (err) {
         lastError = err;
-        const msg = err instanceof Error ? err.message : String(err);
-        if (!/503|UNAVAILABLE|high demand|429|RESOURCE_EXHAUSTED|404|NOT_FOUND/i.test(msg)) {
+        const raw = (err instanceof Error ? err.message : String(err)).toUpperCase();
+        // Auth/permission failures affect every model — fail fast.
+        if (/401|UNAUTHENTICATED|403|PERMISSION_DENIED|INVALID_API_KEY|API_KEY_INVALID/.test(raw)) {
           throw err;
         }
-        if (attempt === 0) await sleep(1500);
+        if (isModelUnavailableError(err)) break; // try next model immediately
+        if (!isRetryableGeminiError(err) || attempt === maxAttempts) break;
+        await sleep(1000 * attempt);
       }
     }
   }
@@ -61,6 +135,8 @@ async function startServer() {
     res.json({
       status: "ok",
       geminiConfigured,
+      geminiModel: GEMINI_MODEL,
+      geminiFallbackModel: GEMINI_FALLBACK_MODEL,
       timestamp: new Date().toISOString(),
     });
   });
@@ -103,7 +179,7 @@ async function startServer() {
           ? body.language.trim()
           : "hi-IN";
 
-      const response = await generateWithFallback(ai, {
+      const { response, model: usedModel } = await generateWithFallback(ai, {
         contents: `Extract structured patient home-visit details from this ASHA worker transcript (language hint: ${selectedLang}; may be in Hindi, Hinglish, Indian English, Bhojpuri, Maithili, Magahi, Angika, Bajjika, Santali, Awadhi, Chhattisgarhi, Haryanvi, Marwari/Rajasthani, Braj, Bundeli, Kumaoni/Garhwali, Bengali, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Odia, Punjabi, Assamese, Urdu, Nepali, Konkani, Manipuri, or Dogri).
 Current date (YYYY-MM-DD): ${defaultDate}
 
@@ -182,25 +258,47 @@ ${transcript}
       if (!rawText) {
         res.status(502).json({
           available: false,
-          error: "Gemini API returned an empty response.",
+          error: `Gemini returned an empty response (model "${usedModel}").`,
           data: null,
         });
         return;
       }
 
-      const parsed = JSON.parse(rawText);
+      // Strip accidental markdown fences, then parse.
+      const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch {
+        res.status(502).json({
+          available: false,
+          error: `Gemini returned malformed JSON (model "${usedModel}"). Falling back to local parser.`,
+          data: null,
+        });
+        return;
+      }
+
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        res.status(502).json({
+          available: false,
+          error: `Gemini returned an unexpected payload shape (model "${usedModel}").`,
+          data: null,
+        });
+        return;
+      }
+
       res.json({
         available: true,
         source: "gemini",
-        model: GEMINI_MODEL,
+        model: usedModel,
         data: parsed,
       });
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Gemini extraction request failed.";
-      res.status(502).json({
+      const described = describeGeminiError(error, GEMINI_MODEL);
+      console.error("Gemini extraction failed:", error);
+      res.status(described.status).json({
         available: false,
-        error: message,
+        error: described.message,
         data: null,
       });
     }
