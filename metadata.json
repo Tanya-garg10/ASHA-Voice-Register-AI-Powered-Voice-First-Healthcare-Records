@@ -1,0 +1,6 @@
+{
+  "name": "ASHA Voice Register",
+  "description": "Less Paperwork. Better Records. Faster Attention. Voice-first Hindi healthcare documentation prototype for ASHA workers and PHC supervisors.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
