@@ -28,6 +28,30 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Retries transient capacity errors (503/429) and falls back across Gemini
+// models when one is unavailable or retired.
+async function generateWithFallback(ai: GoogleGenAI, params: any) {
+  const models = [...new Set([GEMINI_MODEL, "gemini-4-hydrogen", "gemini-3.8-flash"])];
+  let lastError: unknown;
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await ai.models.generateContent({ ...params, model });
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/503|UNAVAILABLE|high demand|429|RESOURCE_EXHAUSTED|404|NOT_FOUND/i.test(msg)) {
+          throw err;
+        }
+        if (attempt === 0) await sleep(1500);
+      }
+    }
+  }
+  throw lastError;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
@@ -79,8 +103,7 @@ async function startServer() {
           ? body.language.trim()
           : "hi-IN";
 
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
+      const response = await generateWithFallback(ai, {
         contents: `Extract structured patient home-visit details from this ASHA worker transcript (language hint: ${selectedLang}; may be in Hindi, Hinglish, Indian English, Bhojpuri, Maithili, Magahi, Angika, Bajjika, Santali, Awadhi, Chhattisgarhi, Haryanvi, Marwari/Rajasthani, Braj, Bundeli, Kumaoni/Garhwali, Bengali, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Odia, Punjabi, Assamese, Urdu, Nepali, Konkani, Manipuri, or Dogri).
 Current date (YYYY-MM-DD): ${defaultDate}
 
