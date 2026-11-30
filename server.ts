@@ -11,6 +11,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -79,7 +80,7 @@ async function startServer() {
           : "hi-IN";
 
       const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+        model: GEMINI_MODEL,
         contents: `Extract structured patient home-visit details from this ASHA worker transcript (language hint: ${selectedLang}; may be in Hindi, Hinglish, Indian English, Bhojpuri, Maithili, Magahi, Angika, Bajjika, Santali, Awadhi, Chhattisgarhi, Haryanvi, Marwari/Rajasthani, Braj, Bundeli, Kumaoni/Garhwali, Bengali, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Odia, Punjabi, Assamese, Urdu, Nepali, Konkani, Manipuri, or Dogri).
 Current date (YYYY-MM-DD): ${defaultDate}
 
@@ -168,7 +169,7 @@ ${transcript}
       res.json({
         available: true,
         source: "gemini",
-        model: "gemini-4-hydrogen",
+        model: GEMINI_MODEL,
         data: parsed,
       });
     } catch (error) {
