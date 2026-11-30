@@ -1,92 +1,235 @@
-# ASHA Voice Register
+# ASHA Voice Register 🇮🇳
+### Less Paperwork. Better Records. Faster Attention.
 
-**Less Paperwork. Better Records. Faster Attention.**
+ASHA Voice Register is a voice-first digital healthcare record management platform designed to simplify the daily work of ASHA (Accredited Social Health Activist) workers in rural India.
 
-ASHA Voice Register is a mobile-first, voice-first digital healthcare record prototype built for ASHA workers in rural India and Primary Health Centre (PHC) supervisors. Workers can speak naturally in Hindi (`hi-IN`) using the browser's Web Speech API—or use manual text/form entry—to capture patient home visits, extract structured patient records, verify them with Hindi voice confirmation (`SpeechSynthesisUtterance`), surface high-BP prototype warnings, and inspect records across both ASHA and PHC supervisor dashboards.
+It enables ASHA workers to record patient visits using natural Hindi speech instead of manually filling lengthy paper registers. The application converts speech into text, extracts structured patient information, provides voice-based confirmation, and highlights readings that may need timely healthcare review.
 
----
+## 🚩 Problem Statement
 
-## Features
+ASHA workers play an important role in India's rural healthcare system. However, many still depend on paper-based registers to document:
 
-- **ASHA Worker Dashboard (`Namaste, Sunita Ji`)**:
-  - Displays total patients registered, today's home visits, pending records, high-risk flagged records, daily visit summary, upcoming follow-up reminders, and recent visits.
-  - Quick actions for **"Start Voice Recording"** and **"Manual Form Entry"**.
-  - Complete **5-language interface selector** (**English, हिन्दी, भोजपुरी, मराठी, বাংলা**) — switching translates navigation, forms, clinical terms, alerts, tables, and voice confirmations across the entire app.
-- **Hindi & Pan-India Voice-Based Entry (30 Languages & Regional Dialects)**:
-  - Uses native `window.SpeechRecognition || window.webkitSpeechRecognition` configured with `continuous = false` and `interimResults = true`.
-  - Grouped into **Primary** (`hi-IN`, `en-IN`), **Bihar & Jharkhand Regional** (`Bhojpuri`, `Maithili`, `Magahi`, `Angika`, `Bajjika`, `Santali`), **North & Central Dialects** (`Awadhi`, `Chhattisgarhi`, `Haryanvi`, `Marwari/Rajasthani`, `Braj`, `Bundeli`, `Kumaoni/Garhwali`), and **Pan-India Scheduled & Regional Languages** (`Bengali`, `Marathi`, `Gujarati`, `Tamil`, `Telugu`, `Kannada`, `Malayalam`, `Odia`, `Punjabi`, `Assamese`, `Urdu`, `Nepali`, `Konkani`, `Manipuri`, `Dogri`).
-  - Shows live interim and final transcripts with stop, retry, clear, and editable transcript support.
-  - Handles unsupported browsers, microphone permission denial, unavailable microphone, empty speech, and offline/network recognition errors cleanly (never claims offline speech recognition).
-- **Structured Patient Extraction (Local Parser + Optional Gemini API)**:
-  - Extracts 14 structured fields: **Patient name, age, gender, village/address, visit date, pregnancy status, pregnancy month, blood pressure (systolic/diastolic), symptoms, vaccination details, medicines/advice, follow-up date/timing, and notes**.
-  - Runs out of the box without any API key via the local multi-script numeral & keyword parser (`src/services/parserService.ts`), and optionally uses `@google/genai` (`gemini-4-hydrogen`) on the server (`/api/extract`) when `GEMINI_API_KEY` is configured.
-  - Never invents missing information—unknown fields remain blank for manual editing.
-- **Voice Confirmation (`SpeechSynthesisUtterance`)**:
-  - Reads extracted patient details aloud in Hindi (`hi-IN`) and always shows the written confirmation for manual verification if a Hindi voice is unavailable.
-  - Explicit confirmation actions: **"Haan, Save Record"** and **"Nahi, Edit Details"**.
-- **High Blood Pressure Prototype Warning**:
-  - Flags readings when systolic BP `>= 140` OR diastolic BP `>= 90` mmHg (configurable on the Supervisor Dashboard): *"Attention: This reading requires timely review by a qualified healthcare professional."*
-  - Clearly labeled as an illustrative prototype flag, not a medical diagnosis or clinically validated referral protocol.
-- **Patient Records & PHC Supervisor Dashboard**:
-  - Search by patient name, filter by village, visit date, or risk/review status, inspect visit history, edit/delete with confirmation, mark records as reviewed, and export UTF-8 CSV.
-  - Preloaded sample records are clearly marked as **Demo Data**.
+- Home visits
+- Pregnancy checkups
+- Vaccination details
+- Patient health information
+- Follow-up visits
 
----
+Manual documentation takes time, creates repetitive work, and can delay the availability of important patient records.
 
-## Architecture
+Language and typing barriers can make digital data entry difficult.
 
-- `server.ts`: Express server providing `/api/health`, optional `/api/extract` (Gemini SDK), Vite middleware in dev, and `dist/` static serving in production on `0.0.0.0` (port `3000` in dev, `4173` in Docker).
-- `src/services/speechService.ts`: Native Web Speech API (`hi-IN`) and `SpeechSynthesisUtterance` read-back.
-- `src/services/parserService.ts`: Deterministic local Hindi/Hinglish/English parser fallback.
-- `src/services/geminiService.ts`: Server extraction client with transparent local fallback.
-- `src/services/storageService.ts`: Browser `localStorage` persistence with explicit error reporting and clearly labeled demo data.
-- `src/pages/`: `Dashboard.tsx`, `VoiceEntry.tsx`, `PatientRecords.tsx`, `SupervisorDashboard.tsx`.
-- `src/components/`: `Navbar.tsx`, `StatCard.tsx`, `VoiceRecorder.tsx`, `PatientForm.tsx`, `PatientCard.tsx`, `RiskBadge.tsx`, `ConfirmationModal.tsx`.
-- `src/utils/`: `i18n.ts`, `riskAssessment.ts`, `validation.ts`, `csvExport.ts`.
+## 💡 Our Solution
 
----
+ASHA Voice Register provides a simple voice-based workflow.
 
-## Local Setup
+An ASHA worker can speak patient details in Hindi, review the automatically extracted information, confirm it through voice or screen controls, and save the record digitally.
+
+The system also highlights selected health readings for supervisor review.
+
+## ✨ Key Features
+
+### 🎙️ 1. Hindi Voice-Based Data Entry
+- Speak naturally in Hindi.
+- Uses the browser's Web Speech API.
+- Converts speech into text.
+- Displays live and final transcription.
+- Supports retry and manual transcript editing.
+
+### 🤖 2. Intelligent Data Extraction
+Extracts structured patient information from spoken input:
+
+- Patient name and age
+- Village and address
+- Pregnancy status and month
+- Blood pressure
+- Symptoms
+- Vaccination details
+- Medicines and advice
+- Follow-up date
+
+Optional Gemini integration can improve information extraction, with a local parsing fallback.
+
+### 🔊 3. Voice Confirmation
+- Reads extracted patient details aloud in Hindi.
+- Allows the worker to confirm or edit information.
+- Uses the browser's SpeechSynthesis API.
+
+### ❤️ 4. Health Reading Alert
+- Highlights selected high blood pressure readings.
+- Displays a warning for readings meeting the prototype's configured threshold.
+- Encourages timely review by a qualified healthcare professional.
+
+*This is an illustrative prototype alert, not a diagnosis or clinically validated referral protocol.*
+
+### 📋 5. Patient Record Management
+- Save and view patient records.
+- Search by patient name.
+- Filter records by village and risk status.
+- Edit and delete records.
+- View visit history.
+
+### 🏥 6. PHC Supervisor Dashboard
+- View submitted patient records.
+- Monitor recent visits.
+- Identify records flagged for review.
+- Search and filter patient information.
+
+### 📊 7. Additional Features
+- Hindi-friendly interface
+- Manual patient entry
+- Daily visit summaries
+- CSV export
+- Follow-up reminders
+- Responsive mobile-first design
+
+## 🔄 How It Works
+
+1. ASHA worker opens the application.
+2. Clicks the microphone button.
+3. Speaks patient information in Hindi.
+4. Web Speech API converts speech into text.
+5. The application extracts structured details.
+6. Details are displayed for review and editing.
+7. The application reads important details aloud.
+8. Worker confirms and saves the record.
+9. The dashboard updates with the saved record.
+10. The supervisor can review the submitted information.
+
+## 🛠️ Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| React | Frontend application |
+| Vite | Development and build tool |
+| JavaScript | Application logic |
+| Tailwind CSS | UI styling |
+| Web Speech API | Hindi speech recognition |
+| SpeechSynthesis API | Voice confirmation |
+| Gemini API (Optional) | AI-assisted data extraction |
+| LocalStorage | Prototype data persistence |
+| Docker | Containerization |
+| Docker Compose | One-command startup |
+
+## 🏗️ Project Structure
+
+```text
+asha-voice-register/
+│
+├── public/
+├── src/
+│   ├── components/
+│   ├── pages/
+│   ├── services/
+│   ├── utils/
+│   ├── App.jsx
+│   └── main.jsx
+│
+├── .env.example
+├── .dockerignore
+├── Dockerfile
+├── docker-compose.yml
+├── index.html
+├── package.json
+└── README.md
+```
+
+*The exact structure may vary slightly depending on the implementation.*
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- Node.js 20 or later
+- npm
+- A modern browser (Chrome recommended)
+
+### 1. Clone the Repository
 
 ```bash
-# 1. Install dependencies
+git clone https://github.com/YOUR-USERNAME/asha-voice-register.git
+```
+
+### 2. Navigate to the Project
+
+```bash
+cd asha-voice-register
+```
+
+### 3. Install Dependencies
+
+```bash
 npm install
+```
 
-# 2. (Optional) Copy .env.example if you want to supply GEMINI_API_KEY
-cp .env.example .env
+### 4. Start Development Server
 
-# 3. Start development server (http://localhost:3000)
+```bash
 npm run dev
 ```
 
-Production local server on port `4173`:
+Open the local URL displayed in your terminal.
 
-```bash
-npm run build
-PORT=4173 NODE_ENV=production npm start
-```
+## 🐳 Run with Docker
 
----
+Make sure Docker Desktop is running.
 
-## Docker Setup
-
-Starts without any API key and listens on `0.0.0.0:4173`:
+Start the application with:
 
 ```bash
 docker compose up --build
 ```
 
-Access the application at:
+Open:
 
 ```text
 http://localhost:4173
 ```
 
----
+## 🔐 Environment Configuration
 
-## Data Privacy, Limitations & Production Requirements
+The application can run without a Gemini API key.
 
-- **LocalStorage Prototype Only**: Patient records are stored locally in browser `localStorage`, which is **not encrypted** and **not shared across devices**.
-- **Voice Recognition Requires Connectivity**: Browser Web Speech API speech-to-text requires an internet connection in supported browsers (e.g. Chrome/Edge). Manual text and form entry are provided as fallbacks.
-- **Illustrative Clinical Flag**: The BP threshold rule (`140/90`) is an illustrative software rule only—not a clinical diagnosis or treatment instruction.
-- **Production Readiness Roadmap**: Real-world deployment requires user authentication, encrypted backend storage, patient consent workflows, role-based access control (RBAC), offline-first IndexedDB background synchronization, and clinical validation by qualified medical authorities.
+For optional Gemini integration, create a `.env` file using `.env.example` and configure the supported environment variables.
+
+Never commit real API keys to GitHub. A production implementation should keep sensitive keys on a secure backend.
+
+## ⚠️ Current Prototype Limitations
+
+- Patient records are stored in browser LocalStorage.
+- Records are not automatically synchronized between devices.
+- LocalStorage is not encrypted.
+- Speech recognition support depends on the browser and its recognition service.
+- Internet connectivity may be required for speech recognition.
+- Bhojpuri and regional-language recognition require field testing.
+- BP alerts use an illustrative threshold and are not a substitute for clinical assessment.
+- Sample patient information is for demonstration only.
+
+## 🌱 Future Scope
+
+- Secure backend and database integration.
+- ASHA worker authentication and role-based access.
+- Encrypted patient data storage.
+- Reliable offline-first data capture and synchronization.
+- PHC and supervisor integration.
+- Validated clinical alert and referral workflows.
+- Improved regional-language support.
+- Real-world pilot testing with ASHA workers.
+
+## 🎯 Expected Impact
+
+ASHA Voice Register aims to:
+
+- Reduce repetitive manual documentation.
+- Make digital health records easier to create.
+- Improve the visibility of patient visit information.
+- Help supervisors identify records requiring review.
+- Make healthcare documentation more accessible through Hindi voice interaction.
+
+## 👩‍💻 Built For
+
+A technology-driven approach to supporting frontline healthcare workers and strengthening rural healthcare documentation in India.
+
+**ASHA Voice Register — Speak. Record. Respond.**
+
+*Note: This repository contains a prototype for demonstration and innovation purposes. It is not a certified medical device or a replacement for professional medical judgment.*
